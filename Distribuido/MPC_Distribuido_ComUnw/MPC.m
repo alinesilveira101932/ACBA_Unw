@@ -1,7 +1,9 @@
-%% MPC - Usando YALMIP - com anti Unwinding - Heterogeneo
-% Comparacao com o artigo Hirche2020 - Controle distribuido
+%% MPC - COM ANTIUNWINDING - Usando YALMIP  - Heterogeneo
+% Comparacao com o artigo Kohler2024 - Controle distribuido
+% Nao eh uma reproducao dos resultador de Kohler2024, a metodologia do artigo 
+% foi aplicada para o nosso sistema
 % Autor: Aline Isabel
-% Data: 09/09/2026
+% Data: 09/11/2026
 clc;clear;
 % close all;
 %--------------------------------------------------------------------
@@ -13,73 +15,61 @@ tic
 Time =  tic;
 
 kend = 150;
-sumSaidas = 0;
+custo = zeros(1,kend);
 
 % Estados iniciais - Int Duplo - ocorre unw
-x{1}(:,1) = [pi/3;10]; x{2}(:,1) = [pi/10;0]; x{3}(:,1) = [pi/3;-5];
-
+% x{1}(:,1) = [pi/3;10]; x{2}(:,1) = [pi/10;0]; x{3}(:,1) = [pi/3;-5];
+x{1}(:,1) = [pi/12;5]; x{2}(:,1) = [3*pi;-5]; x{3}(:,1) = [0;8];
 % Step 1 - Inicializacao
 for i = 1:na
-    rsol{i}(:,1) = zeros(ny{i},1);
-    controller{i} = mpc_controller(A{i},B{i},C{i},N,Q{i},R{i},P{i},bo{i},Oq{i},Sf{i},nx{i},nu{i},ny{i},Su{i},bu{i},Tx{i},Tu{i},nt{i},Ay,by,Ni{i},na,i); % Cria o problema
+    ysol{i}(:,1) = zeros(ny{i},1);
+    controller{i} = mpc_controller(A{i},B{i},C{i},N,Q{i},R{i},P{i},bo{i},Oq{i},Sf{i},nx{i},np{i},ny{i},Su{i},bu{i},Tx{i},Tu{i},nt{i},Ni{i},na,i); % Cria o problema
 end
 
 
 %Loop
 for k = 1:kend
 
-    % Check Step 2
-    if k~=1
-    
-        for i = 1:na
-            sumSaidas = 0;
-            for j = 1: size(Ni{i},1)
-                sumSaidas = sumSaidas + (rbar_opt{i}(:,k-1)-rbar_opt{(Ni{i}(j))}(:,k-1))'*(rbar_opt{i}(:,k-1)-rbar_opt{(Ni{i}(j))}(:,k-1));
-            end
-        check1 = sqrt(x{i}(:,k-1)-xbar_opt{i}(:,k-1))'*Q{i}*(x{i}(:,k-1)-xbar_opt{i}(:,k-1));
-        check2 = gamma{i}*sumSaidas;
-       
-            if check1 < check2
-                contador{i}(:,k) = 0;
-                dif = 0;
-                    for j = 1:size(Ni{i},1)
-                    dif = dif + (rbar_opt{Ni{i}(j)}(:,k-1) - rbar_opt{i}(:,k-1));
-                    end
-                rsol{i}(:,k) = rbar_opt{i}(:,k-1) + epsilon{i}*dif;                
-            else
-                contador{i}(:,k) = 1;
-                rsol{i}(:,k) = rbar_opt{i}(:,k-1);
-            end
-        end
-    end
-
-    % Solucao step 3
-    % Inicial - primeira informacao disponivel
-
     for i = 1:na
 
     IndiceAgentes = i;
     
-    input = {x{i}(:,k), rsol{1}(:,k), rsol{2}(:,k), rsol{3}(:,k)};
+    input = {x{i}(:,k), ysol{1}, ysol{2}, ysol{3}};
     
-    % Solucao
-    [sol, diagnostics,~,~,controller{i}] = controller{i}{input};
+
+    [sol, diagnostics, ~, ~, controller{i}] = controller{i}(input);
 
     x_sol{i} = sol{1};
     u_sol{i} = sol{2};
-    xbar_opt{i}(:,k) = sol{3};
-    rbar_opt{i}(:,k) = sol{4};
-    v_opt{i}(:,k) = sol{5};
-    YBAR_opt{i}(:,k) = sol{6};
-
+    xbar_sol{i}(:,k) = sol{3};
+    ybar_sol{i}(:,k) = sol{4};
+    nu_sol{i}(:,k) = sol{5};
     u_opt{i}(:,k) = u_sol{i}(:,1);
+    ubar_sol{i}(:,k) = sol{6};
 
+    xbar_opt{i} = xbar_sol{i}(:,k);
+    nu_opt{i} = nu_sol{i}(:,k);
+    ubar_opt{i} = ubar_sol{i}(:,k);
+    ybar_opt{i} = ybar_sol{i}(:,k);
     % Comunicacao entre agentes - atualizacao de solucao
-    rsol{i}(:,k) = rbar_opt{i}(:,k);
-    YSOL{i}(:,k) =  YBAR_opt{i}(:,k);
+    
+    ysol{i} = ybar_sol{i}(:,k);
     end
-
-    % Aplicar controle step 4
+    
+    % teste custo
+    for i = 1:na
+        for m = 1: N
+    custo(k) = custo(k) + (x_sol{i}(:,m)-xbar_opt{i})'*Q{i}*(x_sol{i}(:,m)-xbar_opt{i});
+    custo(k) = custo(k) + (u_sol{i}(:,m)-ubar_opt{i})'*R{i}*(u_sol{i}(:,m)-ubar_opt{i});
+    % Vj = 
+        end
+    custo(k) = custo(k) + (x_sol{i}(:,N+1)-xbar_opt{i})'*Q{i}*(x_sol{i}(:,N+1)-xbar_opt{i});
+    for j = 1: size(Ni{i},1)
+    custo(k) = custo(k) + ((ybar_opt{i})-(ybar_opt{(Ni{i}(j))})+2*pi*nu_opt{i}(j))'*(ybar_opt{i}-(ybar_opt{(Ni{i}(j))})+2*pi*nu_opt{i}(j));
+    % custo(k) = custo(k)+ epsilon*nu(j)'*nu(j);
+    end
+    end
+    % Aplicar controle step 2
     % Simulacao e evolucao dos estados
     for i = 1:na
     x{i}(:,k+1) = A{i}*x{i}(:,k)+B{i}*u_opt{i}(:,k);
@@ -98,7 +88,7 @@ figure (102)
 hold on
 grid on; xlim([0 t(end)])
 for i = 1:na
-plot(t(1:end-1),u_opt{i},'r','LineStyle','-','LineWidth',2); hold on;
+plot(t(1:end-1),u_opt{i},'r','LineStyle',':','LineWidth',2); hold on;
 end
 hold on; box on;
 xlabel('Tempo [s]'); ylabel('u')
@@ -108,10 +98,10 @@ for i = 1:na
 figure (i)
 hold on
 grid on; xlim([0 t(end)])
-plot(t,x{i}(1,:),'r','LineStyle','-','Color',[0.85,0.33,0.10],'LineWidth',2); hold on;
-plot(t,x{i}(2,:),'r','LineStyle','-','Color',[0.00,0.45,0.74],'LineWidth',2)
+plot(t,x{i}(1,:),'r','LineStyle',':','Color',[0.85,0.33,0.10],'LineWidth',2); hold on;
+plot(t,x{i}(2,:),'r','LineStyle',':','Color',[0.00,0.45,0.74],'LineWidth',2)
 hold on;
-stairs(t(1:end-1),xbar_opt{i}(1,:),'--k','linewidth',1)
+stairs(t(1:end-1),xbar_sol{i}(1,:),'--k','linewidth',1)
 hold on; box on;
 xlabel('Tempo [s]')
 ylabel(sprintf('Agente %d', i))
@@ -122,8 +112,8 @@ figure (100)
 hold on
 grid on; xlim([0 t(end)])
 for i = 1:na
-plot(t,x{i}(1,:),'r','LineStyle','-','LineWidth',2); hold on;
-stairs(t(1:end-1),xbar_opt{i}(1,:),'--','linewidth',1)
+plot(t,x{i}(1,:),'r','LineStyle',':','LineWidth',2); hold on;
+stairs(t(1:end-1),xbar_sol{i}(1,:),'--','linewidth',1)
 end
 hold on; box on; legend('Ag1', 'Ag2', 'Ag3','Ag4','Ag5','Ag6','Ag7','Ag8','Ag9','Ag10','Ag11','Ag12','Ag13','Ag14','Ag15','Ag16','Ag17','Ag18','Ag19','Ag20')
 xlabel('Tempo [s]'); ylabel('x1')
@@ -132,8 +122,8 @@ figure (101)
 hold on
 grid on; xlim([0 t(end)])
 for i =1:na
-plot(t,x{i}(2,:),'r','LineStyle','-','LineWidth',2); hold on;
-stairs(t(1:end-1),xbar_opt{i}(2,:),'--k','linewidth',1)
+plot(t,x{i}(2,:),'r','LineStyle',':','LineWidth',2); hold on;
+stairs(t(1:end-1),xbar_sol{i}(2,:),'--k','linewidth',1)
 end
 hold on; box on; legend('Ag1', 'Ag2', 'Ag3')
 xlabel('Tempo [s]'); ylabel('x2')
@@ -162,30 +152,8 @@ plot(t,e23,'--b','LineWidth',1.5); hold on;
 hold on;  box on;
 xlabel('Tempo [s]'); ylabel('e_{23}')
 % 
-% f12 = abs(exp(1j*x{1}(2,:))-exp(1j*x{2}(2,:))); f13 = abs(exp(1j*x{1}(2,:))-exp(1j*x{3}(2,:))); f23 = abs(exp(1j*x{2}(2,:))-exp(1j*x{3}(2,:)));
-% 
-% figure (14)
-% subplot(3,1,1)
-% hold on
-% grid on; xlim([0 t(end)])
-% plot(t,f12,'--b','LineWidth',1.5); hold on;
-% hold on;  box on;
-% xlabel('Tempo [s]'); ylabel('f_{12}')
-% 
-% subplot(3,1,2)
-% hold on
-% grid on; xlim([0 t(end)])
-% plot(t,f13,'--b','LineWidth',1.5); hold on;
-% hold on;  box on;
-% xlabel('Tempo [s]'); ylabel('f_{13}')
-% subplot(3,1,3)
-% hold on
-% grid on; xlim([0 t(end)])
-% plot(t,f23,'--b','LineWidth',1.5); hold on;
-% hold on;  box on;
-% xlabel('Tempo [s]'); ylabel('f_{23}')
-% 
-e = zeros(1,size(x{1},2));   % 1 x tempo
+
+e = zeros(1,size(x{1},2));  
 
 for i = 1:na-1
     for j = i+1:na
@@ -193,30 +161,38 @@ for i = 1:na-1
     end
 end
 
-% c1 = sum(u_opt{});
 
 figure (130)
 hold on
 grid on; xlim([0 t(end)])
-plot(t,e,'--r','LineWidth',1.5); hold on;
+plot(t,e,'--b','LineWidth',1.5); hold on;
 hold on;  box on;
 xlabel('Tempo [s]'); ylabel('Soma dos erros de estado')
 
 
-figure (150)
-hold on
-grid on; 
 for i =1:na
-plot(t(:,1:end-1),rbar_opt{i}(1,:),'r','LineStyle','-','LineWidth',1.5); hold on;
+    figure (i+200)
+    hold on
+grid on; 
+    for j = 1: size(Ni{i},1)
+plot(t(:,1:end-1),nu_sol{i}(j,:),'r','LineStyle',':','LineWidth',1.5); hold on;
+    end
 end
-hold on; box on; legend('Ag1', 'Ag2', 'Ag3')
-xlabel('Tempo [s]'); ylabel('rbar')
+hold on; box on; 
+xlabel('Tempo [s]'); ylabel(sprintf('nu_{opt}- Agente %d', i))
 
 figure (151)
 hold on
 grid on; 
 for i =1:na
-plot(t(:,1:end-1),rsol{i}(1,:),'r','LineStyle','-','LineWidth',1.5); hold on;
+plot(t(:,1:end-1),ybar_sol{i}(1,:),'r','LineStyle',':','LineWidth',1.5); hold on;
 end
 hold on; box on; legend('Ag1', 'Ag2', 'Ag3')
-xlabel('Tempo [s]'); ylabel('rsol')
+xlabel('Tempo [s]'); ylabel('ybar_{opt}')
+
+figure(90)
+hold on
+grid on; 
+plot(custo,'b','LineWidth',2); hold on;
+hold on; box on;
+xlabel('k'); ylabel('V(x)')

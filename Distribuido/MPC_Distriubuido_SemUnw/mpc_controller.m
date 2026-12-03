@@ -1,4 +1,4 @@
-function controller = mpc_controller(A,B,C,N,Q,R,P,bo,Oq,Sf,nx,nu,ny,Su,bu,Tx,Tu,nt,Ay,by,Ni,na,i)
+function controller = mpc_controller(A,B,C,N,Q,R,P,bo,Oq,Sf,nx,nu,ny,Su,bu,Tx,Tu,nt,Ni,na,i)
 
 yalmip('clear');
 
@@ -41,24 +41,20 @@ end
     objective = objective + (X(:,N+1)-xbar)'*P*(X(:,N+1)-xbar);
     constraints = [constraints, Sf*X(:,N+1) <= bf];
     constraints = [constraints, (Sf*Tx + Oq)*qbar <= bo];
-    constraints = [constraints, Ay*ybar <= by];
+    % constraints = [constraints, Ay*ybar <= by];
 
 % Acoplamento de saida
     constraints = [constraints, [(A-eye(nx)) B; C zeros(ny,nu)]*[xbar;ubar] == [zeros(nx,1); ybar]];
       % constraints = [constraints, [xbar;ubar] == inv([(A-eye(nx)) B; C zeros(ny,nu)])*[zeros(nx,1); ybar]];
 
-% Grafo com anti-unwinding
+% Grafo
     for j = 1: size(Ni,1)
-        % e = abs(YBAR-rsol{(Ni(j))});
-        % ei = rem(e, 2*pi);
-        % objective = objective + ei'*ei;
         objective = objective + ((ybar)-(ysol{(Ni(j))}))'*((ybar)-(ysol{(Ni(j))}));
-        % objective = objective + ((ybar+2*pi*v)-(ysol{(Ni(j))}+2*pi*v{(Ni(j))}))'*((ybar+2*pi*v)-(ysol{(Ni(j))}+2*pi*v{(Ni(j))}));
     end
 
  
 % Solucionar
-ops = sdpsettings('verbose',0,'solver','gurobi','usex0',1);
+ops = sdpsettings('verbose',0,'solver','gurobi');
 outputs = [{X} {U} {xbar} {ybar}];
 controller = optimizer(constraints,objective,ops,[{x0} ,ysol],outputs);
 

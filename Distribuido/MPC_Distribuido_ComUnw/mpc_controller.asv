@@ -1,32 +1,35 @@
-function controller = mpc_controller(A,B,C,N,Q,R,P,bo,Oq,Sf,nx,nu,ny,Su,bu,Tx,Tu,nt,Ay,by,Ni,na,i)
+function controller = mpc_controller(A,B,C,N,Q,R,P,bo,Oq,Sf,nx,np,ny,Su,bu,Tx,Tu,nt,Ni,na,i)
 
-yalmip('clear');
+% yalmip('clear');
 
 IndiceAgente = i;
 
 x0 = sdpvar(nx,1);
 
 for j = 1:na
-  rsol{j} = sdpvar(ny,1);
+  ysol{j} = sdpvar(ny,1);
 end
 
 % Parametrizado em termos de q para igualdade de equilibrio no conjunto
 % terminal
 
 % Variaveis
-  U = sdpvar(nu,N);
+  U = sdpvar(np,N);
   X = sdpvar(nx,N+1);
   qbar = sdpvar(nt,1);
   xbar = Tx*qbar;
   ubar = Tu*qbar;
-  rbar = sdpvar(ny,1);
-
-  % AntiUnwinding
-  v = intvar(ny,1);
-  YBAR = rbar + 2*pi*v;
-  YSOL = rsol + 2*pi*v;
+  ybar = sdpvar(ny,1);
+  
+  % e = sdpvar(ny, size(Ni, 1));
+  
 % Equilibrios
 bf = bo - Oq*qbar;
+
+% anti-unwinding
+
+nu = intvar(size(Ni,1),1);
+
 
 constraints = [];
 objective = 0;
@@ -45,28 +48,25 @@ end
     objective = objective + (X(:,N+1)-xbar)'*P*(X(:,N+1)-xbar);
     constraints = [constraints, Sf*X(:,N+1) <= bf];
     constraints = [constraints, (Sf*Tx + Oq)*qbar <= bo];
-    constraints = [constraints, Ay*YBAR <= by];
 
-% Acoplamento de saida
-     constraints = [constraints, [(A-eye(nx)) B; C zeros(ny,nu)]*[xbar;ubar] == [zeros(nx,1); YBAR]];
-      % constraints = [constraints, [xbar;ubar] == inv([(A-eye(nx)) B; C zeros(ny,nu)])*[zeros(nx,1); ybar]];
+% Equilibiro
+    constraints = [constraints, [(A-eye(nx)) B; C zeros(ny,np)]*[xbar;ubar] == [zeros(nx,1); ybar]];
+     
 
-% Grafo com anti-unwinding
+% Consenso
+epsilon = 1e-3;
+
     for j = 1: size(Ni,1)
-        % e = abs(YBAR-YSOL{(Ni(j))});
-        % ei = rem(e, 2*pi);
-        % objective = objective + ei'*ei;
-        objective = objective + ((rbar)-(rsol{(Ni(j))})+2*pi*v)'*((rbar)-(rsol{(Ni(j))}));
-        % objective = objective + ((ybar+2*pi*v)-(ysol{(Ni(j))}+2*pi*v{(Ni(j))}))'*((ybar+2*pi*v)-(ysol{(Ni(j))}+2*pi*v{(Ni(j))}));
+    objective = objective + ((ybar)-(ysol{(Ni(j))})+2*pi*nu(j))'*((ybar)-(ysol{(Ni(j))})+2*pi*nu(j));
+    objective = objective+ epsilon*nu(j)'*nu(j);
+    % constraints = [constraints, e(:,j) == ybar - ysol{Ni(j)} + 2*pi*nu(j)];
+    % objective = objective + e(:,j)' * e(:,j);
+    disp(is(nu(j), 'integer'));
     end
-    if i == IndiceAgente 
-       constraints = [constraints, [v == 0]];
-       
-    end
- 
+
 % Solucionar
-ops = sdpsettings('verbose',0,'solver','gurobi');
-outputs = [{X} {U} {xbar} {rbar} {v} {YBAR}];
-controller = optimizer(constraints,objective,ops,[{x0} ,rsol],outputs);
+ops = sdpsettings('verbose',1,'solver','gurobi', 'gurobi.IntegralityFocus', 1,'gurobi.OutputFlag', 1,'gurobi.IntFeasTol',1e-6);
+outputs = [{X} {U} {xbar} {ybar} {nu}];
+controller = optimizer(constraints,objective,ops,[{x0} ,ysol],outputs);
 
 end

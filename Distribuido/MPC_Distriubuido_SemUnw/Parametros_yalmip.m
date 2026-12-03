@@ -1,7 +1,7 @@
 %% Parametros
 % Auxiliar
 % Autor: Aline Isabel
-% Data: 03/09/2026
+% Data: 09/11/2026
 %--------------------------------------------------------------------
 
 % Geral
@@ -121,89 +121,89 @@ Sf{i} = Ox{i};
 end
 
 %% Conjunto Y
-for i = 1:na
-% Projecao de Oinf em q_i:
-S_q{i} = O_psi_inf{i}.projection(nx{i}+1 : nx{i}+nt{i});
-S_q{i}.minHRep();
-
-% Mapeia para o espaço de saida: ybar = C*xs = C*Tx*q
-M{i} = C{i}*Tx{i};
-Omega_i_s{i} = S_q{i}.affineMap(M{i});   
-end
-
-% Intersecção global
-Yglobal = Omega_i_s{1};
-for i = 2:na
-    Yglobal = Yglobal & Omega_i_s{i};
-end
-Yglobal.minHRep();
-Vy = Yglobal.V;
-Ay = [Yglobal.A;  Yglobal.Ae; -Yglobal.Ae];
-by = [Yglobal.b;  Yglobal.be; -Yglobal.be];
+% for i = 1:na
+% % Projecao de Oinf em q_i:
+% S_q{i} = O_psi_inf{i}.projection(nx{i}+1 : nx{i}+nt{i});
+% S_q{i}.minHRep();
+% 
+% % Mapeia para o espaço de saida: ybar = C*xs = C*Tx*q
+% M{i} = C{i}*Tx{i};
+% Omega_i_s{i} = S_q{i}.affineMap(M{i});   
+% end
+% 
+% % Intersecção global
+% Yglobal = Omega_i_s{1};
+% for i = 2:na
+%     Yglobal = Yglobal & Omega_i_s{i};
+% end
+% Yglobal.minHRep();
+% Vy = Yglobal.V;
+% Ay = [Yglobal.A;  Yglobal.Ae; -Yglobal.Ae];
+% by = [Yglobal.b;  Yglobal.be; -Yglobal.be];
 
 
 %% Parametros auxiliares
-for i = 1:na
-    Tau{i} = [A{i}-eye(nx{i}), B{i};
-               C{i},            zeros(ny{i}, nu{i})];
-    lbar{i} = norm(pinv(Tau{i}), 2)^2; 
-end
-
-for i = 1:na
-    beta{i} = max(eig(P{i})) / min(eig(Q{i}));
-end
-
-Le = zeros(na);
-for i = 1:na
-    Le(i,i) = numel(Ni{i});
-    for jj = 1:numel(Ni{i})
-        Le(i,Ni{i}(jj)) = -1;
-    end
-end
-eigL = sort(eig(Le));
-lambda2_L   = eigL(2);
-lambdamax_L = eigL(end);
-Delta       = max(cellfun(@numel, Ni));
-
-for i = 1:na
-    Pinv = inv(P{i});
-    Aj = Ox{i};                          
-    Cj = Ox{i}*Tx{i} + Oq{i};      
-    Vtheta = S_q{i}.V; 
-
-    cand = [];
-    for r = 1:size(Aj,1)
-        a_r = Aj(r,:);
-        c_r = Cj(r,:);
-        denom = a_r*Pinv*a_r';
-        if denom > 1e-9
-            worst_theta = max(Vtheta*c_r');
-            margem = bo{i}(r) - worst_theta;
-            cand(end+1) = max(margem,0)^2/denom; 
-        end
-    end
-    alpha{i} = min(cand);
-    eta{i}   = sqrt(alpha{i}/beta{i});
-end
-
-if size(Vy,1) > 1
-    D = pdist(Vy);          
-    diamY = max(D);
-else
-    diamY = 0;
-end
-y_max = (Delta*diamY)^2;
-
-for i = 1:na
-    k_i = lambdamax_L + 2*beta{i}*max(eig(Q{i}))*lbar{i};
-
-    eps_max_i = min(1/Delta, (eta{i}/2)/sqrt(max(eig(Q{i}))*y_max*lbar{i}));
-
-    epsilon{i} = min(1/k_i, eps_max_i);
-
-    c_eps_i = epsilon{i}*(2 - epsilon{i}*k_i);
-    gamma{i} = min([ c_eps_i/(4*beta{i}^2),eta{i}^2/(4*beta{i}*y_max), eta{i}^2/y_max ]);
-end
+% for i = 1:na
+%     Tau{i} = [A{i}-eye(nx{i}), B{i};
+%                C{i},            zeros(ny{i}, nu{i})];
+%     lbar{i} = norm(pinv(Tau{i}), 2)^2; 
+% end
+% 
+% for i = 1:na
+%     beta{i} = max(eig(P{i})) / min(eig(Q{i}));
+% end
+% 
+% Le = zeros(na);
+% for i = 1:na
+%     Le(i,i) = numel(Ni{i});
+%     for jj = 1:numel(Ni{i})
+%         Le(i,Ni{i}(jj)) = -1;
+%     end
+% end
+% eigL = sort(eig(Le));
+% lambda2_L   = eigL(2);
+% lambdamax_L = eigL(end);
+% Delta       = max(cellfun(@numel, Ni));
+% 
+% for i = 1:na
+%     Pinv = inv(P{i});
+%     Aj = Ox{i};                          
+%     Cj = Ox{i}*Tx{i} + Oq{i};      
+%     Vtheta = S_q{i}.V; 
+% 
+%     cand = [];
+%     for r = 1:size(Aj,1)
+%         a_r = Aj(r,:);
+%         c_r = Cj(r,:);
+%         denom = a_r*Pinv*a_r';
+%         if denom > 1e-9
+%             worst_theta = max(Vtheta*c_r');
+%             margem = bo{i}(r) - worst_theta;
+%             cand(end+1) = max(margem,0)^2/denom; 
+%         end
+%     end
+%     alpha{i} = min(cand);
+%     eta{i}   = sqrt(alpha{i}/beta{i});
+% end
+% 
+% if size(Vy,1) > 1
+%     D = pdist(Vy);          
+%     diamY = max(D);
+% else
+%     diamY = 0;
+% end
+% y_max = (Delta*diamY)^2;
+% 
+% for i = 1:na
+%     k_i = lambdamax_L + 2*beta{i}*max(eig(Q{i}))*lbar{i};
+% 
+%     eps_max_i = min(1/Delta, (eta{i}/2)/sqrt(max(eig(Q{i}))*y_max*lbar{i}));
+% 
+%     epsilon{i} = min(1/k_i, eps_max_i);
+% 
+%     c_eps_i = epsilon{i}*(2 - epsilon{i}*k_i);
+%     gamma{i} = min([ c_eps_i/(4*beta{i}^2),eta{i}^2/(4*beta{i}*y_max), eta{i}^2/y_max ]);
+% end
 
 % epsilon{1} = 0.1; epsilon{2} = 0.1; epsilon{3} = 0.1; 
 % gamma{1} = 0.1; gamma{2} = 0.1; gamma{3} = 0.1; 
